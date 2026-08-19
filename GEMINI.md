@@ -57,10 +57,12 @@ We selected public providers that meet three criteria:
 Live verification conducted using this tool yielded the following findings:
 
 1. **RIPE NCC Registry**:
-   - **Inetnum**: `178.99.0.0 - 178.99.255.255`
+   - **Inetnum**: `178.99.0.0 - 178.99.255.255` (`178.99.0.0/16`)
+   - **Netname**: `IT-FIBERCOP-SPA-20091118`
    - **Country**: `IT` (Italy)
    - **Status**: `ALLOCATED PA`
    - **Origin ASN**: `AS213677` / `AS3269`
+   - **RFC 9092 / RFC 8805 Geofeed**: `https://market.fibercop.com/wp-content/uploads/2026/08/geofeed.csv` (published by FiberCop S.p.A., maps subnet blocks such as `178.99.0.0/19` to Rome / Milan, IT)
 
 2. **GeoIP Provider Split**:
    - **`ipwho.is`**: ✅ `IT` (Milan, Lombardy)
@@ -69,31 +71,38 @@ Live verification conducted using this tool yielded the following findings:
    - **`db-ip.com`**: ✅ `IT` (Milan, Lombardy)
    - **`ip2location.io`**: ✅ `IT` (Marco / Trentino-Alto Adige)
    - **`country.is`**: ✅ `IT`
+   - **`ripestat-geoloc`**: ✅ `IT`
    - **`geoiplookup.io`**: ❌ `GB` (Hatfield, England, MBB-POOLS)
    - **`freeipapi.com`**: ❌ `GB` (Hatfield, England)
+   - **`ipdata.co`**: ❌ `GB` (EE Limited)
 
-**Conclusion**: The official RIPE registration and Tier-1 GeoIP providers (`ipinfo.io`, `ipwho.is`, `ip2location.io`, `db-ip.com`) have updated to Italy. However, downstream services and secondary GeoIP databases still retain the legacy UK allocation data.
+**Conclusion**: The official RIPE registration, RFC 9092 geofeed publication, and Tier-1 GeoIP providers (`ipinfo.io`, `ipwho.is`, `ip2location.io`, `db-ip.com`) have updated to Italy. However, downstream scrapers and legacy secondary datasets (`geoiplookup.io`, `freeipapi.com`, `ipdata.co`) still retain stale UK allocation data.
 
 ---
 
-## 4. Remediation Guide for Network Operators (RFC 8805 & Geofeeds)
+## 4. Remediation Guide for Network Operators (RFC 8805 & RFC 9092 Geofeeds)
 
 For network operators experiencing geolocation lag after an IP prefix transfer:
 
-### 1. Publish RFC 8805 Geofeed in RIPE Database
-Add a `geofeed` remark attribute to the `inetnum` object in the RIPE Database:
+### 1. Publish RFC 9092 Geofeed in RIPE Database
+Add the standardized `geofeed` attribute directly to the `inetnum` object in the RIPE Database (RFC 9092 Section 2.1):
 ```text
-inetnum:        178.99.0.0 - 178.99.255.255
+inetnum:        178.99.0.0/16
 netname:        IT-BROADBAND-POOL
 country:        IT
-remarks:        Geofeed https://geofeed.example.com/geofeed.csv
+geofeed:        https://geofeed.example.com/geofeed.csv
+status:         ALLOCATED PA
 ```
+*(For older RIR databases or backwards compatibility, `remarks: Geofeed https://geofeed.example.com/geofeed.csv` is also recognized).*
 
-The CSV hosted at that URL should follow RFC 8805:
+The CSV hosted at that URL must follow RFC 8805:
 ```csv
 # IP prefix, ISO country code, region code, city name, postal code
-178.99.0.0/16,IT,IT-25,Milan,20121
+178.99.0.0/19,IT,IT-62,Roma,00100
+178.99.128.0/19,IT,IT-25,Milano,20100
 ```
+
+Major automated ingestion crawlers (Google, Cloudflare, Akamai, AWS, Microsoft) discover this URL via RDAP `rel="geofeed"` links and WHOIS attributes within 24–72 hours.
 
 ### 2. Submit Correction Requests to Major Providers
 - **MaxMind GeoIP2 / GeoLite2**: [MaxMind Geolocation Correction Portal](https://www.maxmind.com/en/geoip-location-correction)

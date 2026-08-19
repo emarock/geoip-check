@@ -38,6 +38,16 @@ async def fetch_ripe_rdap(client: httpx.AsyncClient, ip: str) -> Optional[RipeRe
             else:
                 remarks.extend(desc_lines)
 
+        # Links (RFC 9092 Geofeed link)
+        geofeed_url = None
+        for link in data.get("links", []):
+            rel = str(link.get("rel", "")).lower()
+            l_type = str(link.get("type", "")).lower()
+            href = link.get("href")
+            if (rel == "geofeed" or "geofeed" in l_type) and href:
+                geofeed_url = href
+                break
+
         # Entities
         org_name = None
         org_handle = None
@@ -82,6 +92,7 @@ async def fetch_ripe_rdap(client: httpx.AsyncClient, ip: str) -> Optional[RipeRe
             last_modified=last_modified,
             remarks=remarks,
             rdap_url=url,
+            geofeed_url=geofeed_url,
             success=True,
         )
     except Exception as e:
@@ -105,6 +116,8 @@ async def fetch_ripe_stat_whois(client: httpx.AsyncClient, ip: str) -> Optional[
         status = None
         mnt_by = []
         last_modified = None
+        remarks = []
+        geofeed_url = None
 
         # Records are grouped by object type
         for rec in records:
@@ -127,6 +140,10 @@ async def fetch_ripe_stat_whois(client: httpx.AsyncClient, ip: str) -> Optional[
                     mnt_by.append(val)
                 elif key in ("last-modified", "changed") and not last_modified:
                     last_modified = val
+                elif key == "remarks":
+                    remarks.append(val)
+                elif key == "geofeed" and not geofeed_url:
+                    geofeed_url = val
 
         if inetnum or country or netname:
             return RipeRegistrationInfo(
@@ -139,6 +156,8 @@ async def fetch_ripe_stat_whois(client: httpx.AsyncClient, ip: str) -> Optional[
                 status=status,
                 mnt_by=mnt_by,
                 last_modified=last_modified,
+                remarks=remarks,
+                geofeed_url=geofeed_url,
                 success=True,
             )
         return None
@@ -188,9 +207,14 @@ async def get_ripe_info(ip: str, client: Optional[httpx.AsyncClient] = None) -> 
             if route_origin:
                 info.route_origin = route_origin
 
-            # Check RFC 8805 geofeed in remarks
+            # Check RFC 8805 / RFC 9092 geofeed
             from .geofeed import check_rfc8805_geofeed
-            geofeed_res = await check_rfc8805_geofeed(ip, info.remarks, client)
+            geofeed_res = await check_rfc8805_geofeed(
+                ip,
+                remarks=info.remarks,
+                geofeed_url=info.geofeed_url,
+                client=client,
+            )
             info.geofeed_url = geofeed_res.geofeed_url
             info.geofeed_status = geofeed_res.status_message
 

@@ -42,10 +42,16 @@ async def test_parse_geofeed_mock(monkeypatch):
         assert entries[0].country_code == "IT"
         assert entries[0].city == "Milan"
 
-        check_res = await check_rfc8805_geofeed("178.99.0.1", ["Geofeed https://example.com/geofeed.csv"], client)
+        check_res = await check_rfc8805_geofeed("178.99.0.1", remarks=["Geofeed https://example.com/geofeed.csv"], client=client)
         assert check_res.has_geofeed_link
         assert check_res.matching_entry is not None
         assert check_res.matching_entry.country_code == "IT"
+
+        # Direct geofeed_url test (RFC 9092)
+        check_direct = await check_rfc8805_geofeed("178.99.0.1", geofeed_url="https://example.com/geofeed.csv", client=client)
+        assert check_direct.has_geofeed_link
+        assert check_direct.matching_entry is not None
+        assert check_direct.matching_entry.country_code == "IT"
 
 
 @pytest.mark.asyncio

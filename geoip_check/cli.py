@@ -89,7 +89,7 @@ def format_single_report(report: IpCheckReport) -> None:
             ripe_text.append("Last Modified:    ", style="bold cyan")
             ripe_text.append(f"{ripe.last_modified}\n")
         if ripe.geofeed_status:
-            ripe_text.append("RFC 8805 Geofeed: ", style="bold cyan")
+            ripe_text.append("RFC 8805/9092 Geofeed: ", style="bold cyan")
             if ripe.geofeed_url:
                 ripe_text.append(f"{ripe.geofeed_status}\n", style="bold green")
             else:
@@ -480,10 +480,10 @@ def providers_cmd():
         "Official IETF RFC 7480-7484 RDAP & REST APIs. Authoritative legal source for inetnum, netname, country, org, and BGP routing origin.",
     )
     auth_table.add_row(
-        "RFC 8805 Geofeed",
+        "RFC 8805/9092 Geofeed",
         "IETF Standard",
         "Google, Cloudflare, Akamai, Amazon AWS, Microsoft",
-        "Automated self-published CSV geofeed referenced in WHOIS remarks. Crawled automatically every 24-72h by Google & major CDNs.",
+        "Self-published CSV geofeed referenced in RDAP links or WHOIS geofeed/remarks attribute. Ingested automatically every 24-72h by Google & major CDNs.",
     )
     auth_table.add_row(
         "MaxMind GeoIP2 / MMDB",
