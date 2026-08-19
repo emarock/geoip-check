@@ -1,0 +1,345 @@
+"""
+Adapters for various public IP Geolocation services with HTTPS endpoints.
+"""
+
+import time
+import asyncio
+from typing import Dict, List, Optional
+import httpx
+
+from .models import GeoResult
+
+
+class GeoIPProvider:
+    """Base interface for a GeoIP provider."""
+    name: str = "base"
+
+    async def lookup(self, ip: str, client: httpx.AsyncClient) -> GeoResult:
+        raise NotImplementedError
+
+
+class IpWhoisProvider(GeoIPProvider):
+    """ipwho.is / ipwhois.io provider (free tier, HTTPS)."""
+    name = "ipwho.is"
+
+    async def lookup(self, ip: str, client: httpx.AsyncClient) -> GeoResult:
+        url = f"https://ipwho.is/{ip}"
+        start = time.perf_counter()
+        try:
+            resp = await client.get(url, timeout=8.0, headers={"User-Agent": "geoip-check/0.1.0"})
+            elapsed = (time.perf_counter() - start) * 1000.0
+            data = resp.json()
+            if not data.get("success", True):
+                return GeoResult(
+                    provider=self.name,
+                    ip=ip,
+                    success=False,
+                    error_message=data.get("message", "Lookup failed"),
+                    response_time_ms=elapsed,
+                )
+
+            conn = data.get("connection", {})
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                country_code=data.get("country_code"),
+                country_name=data.get("country"),
+                region=data.get("region"),
+                city=data.get("city"),
+                postal=data.get("postal"),
+                latitude=float(data.get("latitude")) if data.get("latitude") is not None else None,
+                longitude=float(data.get("longitude")) if data.get("longitude") is not None else None,
+                isp=conn.get("isp"),
+                org=conn.get("org"),
+                as_number=f"AS{conn.get('asn')}" if conn.get("asn") else None,
+                as_name=conn.get("org"),
+                response_time_ms=elapsed,
+                success=True,
+            )
+        except Exception as e:
+            elapsed = (time.perf_counter() - start) * 1000.0
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                success=False,
+                error_message=str(e),
+                response_time_ms=elapsed,
+            )
+
+
+class GeoIpLookupProvider(GeoIPProvider):
+    """json.geoiplookup.io provider (HTTPS)."""
+    name = "geoiplookup.io"
+
+    async def lookup(self, ip: str, client: httpx.AsyncClient) -> GeoResult:
+        url = f"https://json.geoiplookup.io/{ip}"
+        start = time.perf_counter()
+        try:
+            resp = await client.get(url, timeout=8.0, headers={"User-Agent": "geoip-check/0.1.0"})
+            elapsed = (time.perf_counter() - start) * 1000.0
+            resp.raise_for_status()
+            data = resp.json()
+
+            if data.get("success") is False:
+                return GeoResult(
+                    provider=self.name,
+                    ip=ip,
+                    success=False,
+                    error_message="Lookup unsuccessful",
+                    response_time_ms=elapsed,
+                )
+
+            asn_str = str(data.get("asn_number", ""))
+            asn = f"AS{asn_str}" if asn_str and asn_str != "0" else (data.get("asn") or None)
+
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                country_code=data.get("country_code"),
+                country_name=data.get("country_name"),
+                region=data.get("region"),
+                city=data.get("city"),
+                postal=data.get("postal_code"),
+                latitude=float(data.get("latitude")) if data.get("latitude") is not None else None,
+                longitude=float(data.get("longitude")) if data.get("longitude") is not None else None,
+                isp=data.get("isp"),
+                org=data.get("org"),
+                as_number=asn,
+                as_name=data.get("asn_org"),
+                response_time_ms=elapsed,
+                success=True,
+            )
+        except Exception as e:
+            elapsed = (time.perf_counter() - start) * 1000.0
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                success=False,
+                error_message=str(e),
+                response_time_ms=elapsed,
+            )
+
+
+class FreeIpApiProvider(GeoIPProvider):
+    """freeipapi.com open provider (HTTPS)."""
+    name = "freeipapi.com"
+
+    async def lookup(self, ip: str, client: httpx.AsyncClient) -> GeoResult:
+        url = f"https://freeipapi.com/api/json/{ip}"
+        start = time.perf_counter()
+        try:
+            resp = await client.get(url, timeout=8.0, headers={"User-Agent": "geoip-check/0.1.0"})
+            elapsed = (time.perf_counter() - start) * 1000.0
+            resp.raise_for_status()
+            data = resp.json()
+
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                country_code=data.get("countryCode"),
+                country_name=data.get("countryName"),
+                region=data.get("regionName"),
+                city=data.get("cityName"),
+                postal=data.get("zipCode"),
+                latitude=data.get("latitude"),
+                longitude=data.get("longitude"),
+                response_time_ms=elapsed,
+                success=True,
+            )
+        except Exception as e:
+            elapsed = (time.perf_counter() - start) * 1000.0
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                success=False,
+                error_message=str(e),
+                response_time_ms=elapsed,
+            )
+
+
+class IpInfoProvider(GeoIPProvider):
+    """ipinfo.io provider (free tier or token, HTTPS)."""
+    name = "ipinfo.io"
+
+    def __init__(self, token: Optional[str] = None):
+        self.token = token
+
+    async def lookup(self, ip: str, client: httpx.AsyncClient) -> GeoResult:
+        url = f"https://ipinfo.io/{ip}/json"
+        if self.token:
+            url += f"?token={self.token}"
+        start = time.perf_counter()
+        try:
+            resp = await client.get(url, timeout=8.0, headers={"User-Agent": "geoip-check/0.1.0"})
+            elapsed = (time.perf_counter() - start) * 1000.0
+            if resp.status_code == 429:
+                return GeoResult(
+                    provider=self.name,
+                    ip=ip,
+                    success=False,
+                    error_message="Rate limit exceeded (429)",
+                    response_time_ms=elapsed,
+                )
+            resp.raise_for_status()
+            data = resp.json()
+
+            loc = data.get("loc", "")
+            lat, lon = None, None
+            if "," in loc:
+                parts = loc.split(",")
+                try:
+                    lat, lon = float(parts[0]), float(parts[1])
+                except ValueError:
+                    pass
+
+            org_str = data.get("org", "")
+            as_num = org_str.split()[0] if org_str.startswith("AS") else None
+            as_name = " ".join(org_str.split()[1:]) if org_str.startswith("AS") else org_str
+
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                country_code=data.get("country"),
+                country_name=None,
+                region=data.get("region"),
+                city=data.get("city"),
+                postal=data.get("postal"),
+                latitude=lat,
+                longitude=lon,
+                isp=data.get("org"),
+                org=data.get("org"),
+                as_number=as_num,
+                as_name=as_name,
+                response_time_ms=elapsed,
+                success=True,
+            )
+        except Exception as e:
+            elapsed = (time.perf_counter() - start) * 1000.0
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                success=False,
+                error_message=str(e),
+                response_time_ms=elapsed,
+            )
+
+
+class IpApiCoProvider(GeoIPProvider):
+    """ipapi.co provider (free tier: 1000 req/day, HTTPS)."""
+    name = "ipapi.co"
+
+    async def lookup(self, ip: str, client: httpx.AsyncClient) -> GeoResult:
+        url = f"https://ipapi.co/{ip}/json/"
+        start = time.perf_counter()
+        try:
+            resp = await client.get(url, timeout=8.0, headers={"User-Agent": "geoip-check/0.1.0"})
+            elapsed = (time.perf_counter() - start) * 1000.0
+            if resp.status_code == 429:
+                return GeoResult(
+                    provider=self.name,
+                    ip=ip,
+                    success=False,
+                    error_message="Rate limit exceeded (429)",
+                    response_time_ms=elapsed,
+                )
+            resp.raise_for_status()
+            data = resp.json()
+            if data.get("error"):
+                return GeoResult(
+                    provider=self.name,
+                    ip=ip,
+                    success=False,
+                    error_message=data.get("reason", "Lookup failed"),
+                    response_time_ms=elapsed,
+                )
+
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                country_code=data.get("country_code"),
+                country_name=data.get("country_name"),
+                region=data.get("region"),
+                city=data.get("city"),
+                postal=data.get("postal"),
+                latitude=data.get("latitude"),
+                longitude=data.get("longitude"),
+                isp=data.get("org"),
+                org=data.get("org"),
+                as_number=data.get("asn"),
+                as_name=data.get("org"),
+                response_time_ms=elapsed,
+                success=True,
+            )
+        except Exception as e:
+            elapsed = (time.perf_counter() - start) * 1000.0
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                success=False,
+                error_message=str(e),
+                response_time_ms=elapsed,
+            )
+
+
+class CountryIsProvider(GeoIPProvider):
+    """api.country.is lightweight provider (HTTPS)."""
+    name = "country.is"
+
+    async def lookup(self, ip: str, client: httpx.AsyncClient) -> GeoResult:
+        url = f"https://api.country.is/{ip}"
+        start = time.perf_counter()
+        try:
+            resp = await client.get(url, timeout=8.0, headers={"User-Agent": "geoip-check/0.1.0"})
+            elapsed = (time.perf_counter() - start) * 1000.0
+            resp.raise_for_status()
+            data = resp.json()
+
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                country_code=data.get("country"),
+                response_time_ms=elapsed,
+                success=True,
+            )
+        except Exception as e:
+            elapsed = (time.perf_counter() - start) * 1000.0
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                success=False,
+                error_message=str(e),
+                response_time_ms=elapsed,
+            )
+
+
+DEFAULT_PROVIDERS: List[GeoIPProvider] = [
+    IpWhoisProvider(),
+    GeoIpLookupProvider(),
+    FreeIpApiProvider(),
+    IpInfoProvider(),
+    IpApiCoProvider(),
+    CountryIsProvider(),
+]
+
+
+async def query_all_providers(
+    ip: str,
+    providers: Optional[List[GeoIPProvider]] = None,
+    client: Optional[httpx.AsyncClient] = None,
+) -> Dict[str, GeoResult]:
+    """Query multiple GeoIP providers concurrently for a single IP."""
+    if providers is None:
+        providers = DEFAULT_PROVIDERS
+
+    close_client = False
+    if client is None:
+        client = httpx.AsyncClient(timeout=10.0, follow_redirects=True)
+        close_client = True
+
+    try:
+        tasks = [p.lookup(ip, client) for p in providers]
+        results_list = await asyncio.gather(*tasks, return_exceptions=False)
+        return {res.provider: res for res in results_list}
+    finally:
+        if close_client:
+            await client.aclose()
