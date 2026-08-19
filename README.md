@@ -1,6 +1,6 @@
 # geoip-check 🌍🔍
 
-A Python CLI tool and library to verify official **RIPE NCC** registry status and cross-reference geolocation across multiple public **GeoIP providers** to detect regional discrepancies.
+A Python CLI tool and library to verify official **RIPE NCC** registry status, validate **RFC 8805 Geofeeds**, and cross-reference geolocation across multiple public **GeoIP providers** and **CDN/Streaming platforms** (Cloudflare, Netflix/Fast.com, MaxMind, IP2Location, DB-IP, RIPE Stat).
 
 ---
 
@@ -11,11 +11,14 @@ The `178.99.0.0/16` IPv4 address block was previously assigned in the United Kin
 While the official **RIPE NCC** registry properly shows `IT-FIBERCOP-SPA-20091118` in Italy (`IT`), several public geolocation databases and CDN/geo feeds still lag behind, misidentifying users with these IP addresses as being located in Great Britain (`GB`).
 
 `geoip-check` allows network operators, engineers, and users to:
-1. Fetch the authoritative RIPE registration details via RDAP and RIPE Stat APIs.
-2. Query multiple independent public GeoIP providers in parallel.
-3. Flag any provider reporting mismatched countries (e.g. `GB` vs `IT`).
-4. Sample across large CIDR blocks (such as `/16` or `/24` subnets) to generate statistical discrepancy reports.
-5. Export detailed reports to JSON and CSV formats.
+1. Fetch authoritative RIPE registration details via RDAP and RIPE Stat APIs.
+2. Check for published **RFC 8805 Geofeeds** in RIPE remarks (used by Google, Cloudflare, Akamai, AWS).
+3. Query 9+ independent public GeoIP providers in parallel.
+4. Support local **MaxMind GeoLite2/GeoIP2 (`.mmdb`)** databases.
+5. Diagnose active connections directly against **Cloudflare CDN Edge** (`/cdn-cgi/trace`) and **Netflix Open Connect** (`Fast.com`).
+6. Flag any provider reporting mismatched countries (e.g. `GB` vs `IT`).
+7. Sample across large CIDR blocks (`/16` or `/24` subnets) to generate statistical discrepancy reports.
+8. Export detailed reports to JSON and CSV formats.
 
 ---
 
@@ -55,8 +58,6 @@ pip install -e .
 
 ## 💻 Usage
 
-Once the virtual environment is activated, you can use either the `geoip-check` CLI command or `python -m geoip_check`.
-
 ### 1. Check a Single IP Address
 
 ```bash
@@ -67,25 +68,30 @@ python -m geoip_check check 178.99.0.1
 
 **Sample Output:**
 ```
-╭─ RIPE NCC Official Registration: 178.99.0.1 ─╮
-│ Inetnum:       178.99.0.0 - 178.99.255.255   │
-│ Netname:       IT-FIBERCOP-SPA-20091118      │
-│ Country (RIPE): IT                           │
-│ Organization:  FIBERCOP-CONTACT              │
-│ Status:        ALLOCATED PA                  │
-│ Last Modified: 2026-08-06T11:45:33Z          │
-╰──────────────────────────────────────────────╯
+╭───────────────── RIPE NCC Official Registration: 178.99.0.1 ─────────────────╮
+│ Inetnum:          178.99.0.0 - 178.99.255.255                                │
+│ Netname:          IT-FIBERCOP-SPA-20091118                                   │
+│ Country (RIPE):    IT                                                        │
+│ Organization:     FIBERCOP-CONTACT                                           │
+│ Status:           ALLOCATED PA                                               │
+│ Last Modified:    2026-08-19T09:49:14Z                                       │
+│ RFC 8805 Geofeed: No RFC 8805 Geofeed declared in RIPE remarks (Recommended  │
+│ for Google/Cloudflare automated ingestion)                                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
                    Public GeoIP Provider Lookups (178.99.0.1)                   
-┏━━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┓
-┃ Provider       ┃ Country ┃ Region   ┃ Org     ┃ ASN      ┃ Latency ┃ vs RIPE ┃
-┡━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━┩
-│ ipwho.is       │ IT      │ Milan    │ Fiberc… │ AS213677 │   118ms │  MATCH  │
-│ geoiplookup.io │ GB      │ Hatfield │ MBB-PO… │ -        │   157ms │ MISMATCH│
-│ freeipapi.com  │ GB      │ Hatfield │ -       │ -        │   147ms │ MISMATCH│
-│ ipinfo.io      │ IT      │ Milan    │ Fiberc… │ AS213677 │   221ms │  MATCH  │
-│ ipapi.co       │ IT      │ Marco    │ -       │ -        │   280ms │  MATCH  │
-│ country.is     │ IT      │ -        │ -       │ -        │    93ms │  MATCH  │
-└────────────────┴─────────┴──────────┴─────────┴──────────┴─────────┴─────────┘
+┏━━━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┓
+┃ Provider        ┃ Country ┃ Region   ┃ Org     ┃ ASN      ┃ Latency ┃ vs RIPE ┃
+┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━┩
+│ ipwho.is        │ IT      │ Milan    │ Fiberc… │ AS213677 │   155ms │  MATCH  │
+│ db-ip.com       │ IT      │ Milan    │ -       │ -        │   116ms │  MATCH  │
+│ ip2location.io  │ IT      │ Marco    │ Fiberc… │ AS213677 │   213ms │  MATCH  │
+│ ripestat-geoloc │ IT      │ -        │ -       │ -        │   189ms │  MATCH  │
+│ geoiplookup.io  │ GB      │ Hatfield │ MBB-PO… │ -        │   141ms │ MISMATCH│
+│ freeipapi.com   │ GB      │ Hatfield │ -       │ -        │   203ms │ MISMATCH│
+│ ipinfo.io       │ IT      │ Milan    │ Fiberc… │ AS213677 │   234ms │  MATCH  │
+│ ipapi.co        │ IT      │ Marco    │ -       │ -        │   310ms │  MATCH  │
+│ country.is      │ IT      │ -        │ -       │ -        │   127ms │  MATCH  │
+└─────────────────┴─────────┴──────────┴─────────┴──────────┴─────────┴─────────┘
 ⚠️  Discrepancies detected: 2 provider(s) still geolocate this IP outside of official RIPE registry country (IT).
   • geoiplookup.io (reports GB, expected IT)
   • freeipapi.com (reports GB, expected IT)
@@ -93,7 +99,32 @@ python -m geoip_check check 178.99.0.1
 
 ---
 
-### 2. Sample and Inspect an Entire Pool (`/16` or `/24`)
+### 2. Diagnose Active Connection (Cloudflare CDN + Netflix Trace)
+
+Use `geoip-check myip` to test your active internet connection against **Cloudflare CDN** (`colo` edge datacenter & country) and **Netflix Open Connect Appliance (OCA)** servers:
+
+```bash
+geoip-check myip
+```
+
+**Sample Output:**
+```
+╭────── Cloudflare CDN Edge Trace ───────╮
+│ Client Public IP:   217.169.117.38     │
+│ Cloudflare Country:  IT                │
+│ Edge PoP (Colo):    MXP                │
+│ HTTP / TLS:         http/1.1 / TLSv1.3 │
+╰────────────────────────────────────────╯
+╭─────── Netflix Open Connect (OCA) Geolocation ───────╮
+│ Client IP:          217.169.117.38 (ASN 20746)       │
+│ Netflix Country:     IT  (City: Milan)               │
+│ Serving OCAs:       MILANO, IT; Milan, IT; Rome, IT  │
+╰──────────────────────────────────────────────────────╯
+```
+
+---
+
+### 3. Sample and Inspect an Entire Pool (`/16` or `/24`)
 
 When testing an address pool like `178.99.0.0/16`, `geoip-check` automatically partitions the space into representative subnets (e.g. `/24` sub-blocks) and probes sample IPs across the pool.
 
@@ -107,7 +138,7 @@ geoip-check check 178.99.0.0/16 --samples 20 --export-json report.json --export-
 
 ---
 
-### 3. Compare Multiple Specific IPs
+### 4. Compare Multiple Specific IPs
 
 ```bash
 geoip-check compare 178.99.0.1 178.99.50.1 178.99.120.1
@@ -115,7 +146,17 @@ geoip-check compare 178.99.0.1 178.99.50.1 178.99.120.1
 
 ---
 
-### 4. CLI Options & Flags
+### 5. Local MaxMind GeoIP2 / GeoLite2 Database Support
+
+If you have a local MaxMind `.mmdb` database file (e.g. `GeoLite2-City.mmdb` or `GeoIP2-City.mmdb`):
+
+```bash
+geoip-check check 178.99.0.1 --mmdb /path/to/GeoLite2-City.mmdb
+```
+
+---
+
+### 6. CLI Options & Flags
 
 | Flag | Short | Default | Description |
 |------|-------|---------|-------------|
@@ -124,7 +165,9 @@ geoip-check compare 178.99.0.1 178.99.50.1 178.99.120.1
 | `--sample-subnet`| `-s` | `24` | Subnet mask size to step through when sampling (e.g. `24` for `/24`s) |
 | `--concurrency` | `-c` | `3` | Maximum number of concurrent queries |
 | `--delay` | `-d` | `0.5` | Delay in seconds between provider batches to respect rate limits |
+| `--mmdb` | | `None` | Path to local MaxMind `.mmdb` database file |
 | `--ipinfo-token` | | `None` | Optional API token for `ipinfo.io` (higher quota) |
+| `--ip2location-key` | | `None` | Optional API key for `ip2location.io` |
 | `--export-json` | | `None` | File path to export full report as JSON |
 | `--export-csv` | | `None` | File path to export results as CSV |
 
@@ -150,6 +193,8 @@ geoip-check/
 │   ├── __main__.py          # python -m geoip_check entrypoint
 │   ├── models.py            # Pydantic data models
 │   ├── ripe.py              # RIPE NCC RDAP and RIPE Stat client
+│   ├── geofeed.py           # RFC 8805 Geofeed parser & validator
+│   ├── client_trace.py      # Cloudflare CDN & Netflix OCA trace
 │   ├── providers.py         # Multi-provider GeoIP adapters (HTTPS)
 │   ├── sampler.py           # CIDR stepping & IP sampling utilities
 │   ├── checker.py           # Orchestration & discrepancy engine
@@ -158,7 +203,8 @@ geoip-check/
 │   ├── test_models.py       # Data model & discrepancy tests
 │   ├── test_sampler.py      # CIDR parsing tests
 │   ├── test_ripe.py         # RIPE parser mock tests
-│   └── test_providers.py    # Provider parser mock tests
+│   ├── test_providers.py    # Provider parser mock tests
+│   └── test_geofeed_and_trace.py # Geofeed & active trace tests
 ├── pyproject.toml           # Project metadata & entrypoints
 ├── requirements.txt         # Package dependencies
 ├── GEMINI.md                # Architecture, design decisions & geofeed guide

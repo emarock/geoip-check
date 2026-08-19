@@ -21,6 +21,8 @@ class RipeRegistrationInfo(BaseModel):
     last_modified: Optional[str] = None
     remarks: List[str] = Field(default_factory=list)
     rdap_url: Optional[str] = None
+    geofeed_url: Optional[str] = None
+    geofeed_status: Optional[str] = None
     success: bool = True
     error_message: Optional[str] = None
 

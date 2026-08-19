@@ -17,7 +17,14 @@ from rich.progress import Progress, SpinnerColumn, BarColumn, TextColumn, TimeEl
 from .models import IpCheckReport, PoolCheckReport
 from .checker import check_single_ip, check_ip_pool
 from .sampler import parse_target_ips
-from .providers import DEFAULT_PROVIDERS, IpInfoProvider
+from .providers import (
+    DEFAULT_PROVIDERS,
+    IpInfoProvider,
+    Ip2LocationIoProvider,
+    MaxMindMmdbProvider,
+    GeoIPProvider,
+)
+from .client_trace import run_client_trace
 
 app = typer.Typer(
     name="geoip-check",
@@ -25,6 +32,26 @@ app = typer.Typer(
     add_completion=False,
 )
 console = Console()
+
+
+def build_provider_list(
+    ipinfo_token: Optional[str] = None,
+    ip2location_key: Optional[str] = None,
+    mmdb_path: Optional[str] = None,
+) -> List[GeoIPProvider]:
+    """Assemble configured list of GeoIP providers."""
+    providers = list(DEFAULT_PROVIDERS)
+    
+    if ipinfo_token:
+        providers = [p for p in providers if p.name != "ipinfo.io"] + [IpInfoProvider(token=ipinfo_token)]
+
+    if ip2location_key:
+        providers = [p for p in providers if p.name != "ip2location.io"] + [Ip2LocationIoProvider(api_key=ip2location_key)]
+
+    if mmdb_path:
+        providers.append(MaxMindMmdbProvider(mmdb_path=mmdb_path))
+
+    return providers
 
 
 def format_single_report(report: IpCheckReport) -> None:
@@ -35,27 +62,33 @@ def format_single_report(report: IpCheckReport) -> None:
     # RIPE NCC Summary Box
     ripe_text = Text()
     if ripe and ripe.success:
-        ripe_text.append(f"Inetnum:       ", style="bold cyan")
+        ripe_text.append("Inetnum:          ", style="bold cyan")
         ripe_text.append(f"{ripe.inetnum or 'N/A'}\n")
-        ripe_text.append(f"Netname:       ", style="bold cyan")
+        ripe_text.append("Netname:          ", style="bold cyan")
         ripe_text.append(f"{ripe.netname or 'N/A'}\n")
-        ripe_text.append(f"Country (RIPE):", style="bold cyan")
+        ripe_text.append("Country (RIPE):   ", style="bold cyan")
         ripe_text.append(f" {ripe_country} ", style="bold black on green" if ripe_country == "IT" else "bold white on blue")
         ripe_text.append("\n")
-        ripe_text.append(f"Organization:  ", style="bold cyan")
+        ripe_text.append("Organization:     ", style="bold cyan")
         ripe_text.append(f"{ripe.org_name or ripe.org or 'N/A'}\n")
         if ripe.descr:
-            ripe_text.append(f"Description:   ", style="bold cyan")
+            ripe_text.append("Description:      ", style="bold cyan")
             ripe_text.append(f"{', '.join(ripe.descr)}\n")
         if ripe.route_origin:
-            ripe_text.append(f"Route Origin:  ", style="bold cyan")
+            ripe_text.append("Route Origin AS:  ", style="bold cyan")
             ripe_text.append(f"{ripe.route_origin}\n")
         if ripe.status:
-            ripe_text.append(f"Status:        ", style="bold cyan")
+            ripe_text.append("Status:           ", style="bold cyan")
             ripe_text.append(f"{ripe.status}\n")
         if ripe.last_modified:
-            ripe_text.append(f"Last Modified: ", style="bold cyan")
+            ripe_text.append("Last Modified:    ", style="bold cyan")
             ripe_text.append(f"{ripe.last_modified}\n")
+        if ripe.geofeed_status:
+            ripe_text.append("RFC 8805 Geofeed: ", style="bold cyan")
+            if ripe.geofeed_url:
+                ripe_text.append(f"{ripe.geofeed_status}\n", style="bold green")
+            else:
+                ripe_text.append(f"{ripe.geofeed_status}\n", style="yellow")
     else:
         err = ripe.error_message if ripe else "Failed"
         ripe_text.append(f"RIPE lookup failed: {err}", style="bold red")
@@ -195,16 +228,19 @@ def check_cmd(
     concurrency: int = typer.Option(3, "--concurrency", "-c", help="Concurrent request limit"),
     delay: float = typer.Option(0.5, "--delay", "-d", help="Delay in seconds between provider queries to respect rate limits"),
     ipinfo_token: Optional[str] = typer.Option(None, "--ipinfo-token", help="Optional API token for ipinfo.io"),
+    ip2location_key: Optional[str] = typer.Option(None, "--ip2location-key", help="Optional API key for ip2location.io"),
+    mmdb: Optional[str] = typer.Option(None, "--mmdb", help="Optional path to local MaxMind GeoLite2/GeoIP2 .mmdb file"),
     export_json: Optional[str] = typer.Option(None, "--export-json", help="Path to export report as JSON"),
     export_csv: Optional[str] = typer.Option(None, "--export-csv", help="Path to export report as CSV"),
 ):
     """
     Check RIPE registration and public geolocation for an IP or CIDR pool.
     """
-    providers = list(DEFAULT_PROVIDERS)
-    if ipinfo_token:
-        # replace default ipinfo with authenticated one
-        providers = [p for p in providers if p.name != "ipinfo.io"] + [IpInfoProvider(token=ipinfo_token)]
+    providers = build_provider_list(
+        ipinfo_token=ipinfo_token,
+        ip2location_key=ip2location_key,
+        mmdb_path=mmdb,
+    )
 
     # Determine if single IP or pool
     if "/" not in target and target.count(".") == 3:
@@ -250,7 +286,7 @@ def check_cmd(
         )
 
     console.print("\n")
-    # Print individual reports if small batch, or summary
+    # Print individual reports if small batch
     if len(pool_report.results) <= 5:
         for rep in pool_report.results:
             format_single_report(rep)
@@ -326,16 +362,85 @@ def check_cmd(
 def compare_cmd(
     ips: List[str] = typer.Argument(..., help="List of specific IP addresses to compare"),
     ipinfo_token: Optional[str] = typer.Option(None, "--ipinfo-token", help="Optional API token for ipinfo.io"),
+    ip2location_key: Optional[str] = typer.Option(None, "--ip2location-key", help="Optional API key for ip2location.io"),
+    mmdb: Optional[str] = typer.Option(None, "--mmdb", help="Optional path to local MaxMind GeoLite2/GeoIP2 .mmdb file"),
 ):
     """
     Compare multiple specific IP addresses side-by-side.
     """
-    providers = list(DEFAULT_PROVIDERS)
-    if ipinfo_token:
-        providers = [p for p in providers if p.name != "ipinfo.io"] + [IpInfoProvider(token=ipinfo_token)]
+    providers = build_provider_list(
+        ipinfo_token=ipinfo_token,
+        ip2location_key=ip2location_key,
+        mmdb_path=mmdb,
+    )
 
     for ip in ips:
         report = asyncio.run(check_single_ip(ip, providers=providers))
+        format_single_report(report)
+
+
+@app.command(name="myip")
+def myip_cmd(
+    ipinfo_token: Optional[str] = typer.Option(None, "--ipinfo-token", help="Optional API token for ipinfo.io"),
+    ip2location_key: Optional[str] = typer.Option(None, "--ip2location-key", help="Optional API key for ip2location.io"),
+    mmdb: Optional[str] = typer.Option(None, "--mmdb", help="Optional path to local MaxMind GeoLite2/GeoIP2 .mmdb file"),
+):
+    """
+    Diagnose active connection: Trace how Cloudflare CDN and Netflix Open Connect see your current IP.
+    """
+    console.print("\n[bold blue]Running Active Client Diagnostic Trace (Cloudflare CDN + Netflix Open Connect)...[/bold blue]\n")
+    trace_report = asyncio.run(run_client_trace())
+
+    detected_ip = None
+
+    # Cloudflare Panel
+    cf = trace_report.cloudflare
+    cf_text = Text()
+    if cf.success:
+        detected_ip = cf.client_ip
+        cf_text.append("Client Public IP:   ", style="bold cyan")
+        cf_text.append(f"{cf.client_ip}\n")
+        cf_text.append("Cloudflare Country: ", style="bold cyan")
+        cf_text.append(f" {cf.country_code} ", style="bold black on green" if cf.country_code == "IT" else "bold white on blue")
+        cf_text.append("\n")
+        cf_text.append("Edge PoP (Colo):    ", style="bold cyan")
+        cf_text.append(f"{cf.edge_colo}\n")
+        cf_text.append("HTTP / TLS:         ", style="bold cyan")
+        cf_text.append(f"{cf.http_version} / {cf.tls_version}\n")
+    else:
+        cf_text.append(f"Cloudflare trace error: {cf.error_message}", style="bold red")
+
+    console.print(Panel(cf_text, title="[bold magenta]Cloudflare CDN Edge Trace[/bold magenta]", expand=False))
+
+    # Netflix Panel
+    nflx = trace_report.netflix
+    nflx_text = Text()
+    if nflx.success:
+        if not detected_ip:
+            detected_ip = nflx.client_ip
+        nflx_text.append("Client IP:          ", style="bold cyan")
+        nflx_text.append(f"{nflx.client_ip} (ASN {nflx.client_asn or 'N/A'})\n")
+        nflx_text.append("Netflix Country:    ", style="bold cyan")
+        nflx_text.append(f" {nflx.client_country} ", style="bold black on green" if nflx.client_country == "IT" else "bold white on blue")
+        nflx_text.append(f" (City: {nflx.client_city or 'N/A'})\n")
+        if nflx.serving_oca_locations:
+            nflx_text.append("Serving OCAs:       ", style="bold cyan")
+            oca_summary = [f"{o['city']}, {o['country']}" for o in nflx.serving_oca_locations[:3]]
+            nflx_text.append(f"{'; '.join(oca_summary)}\n")
+    else:
+        nflx_text.append(f"Netflix/Fast.com error: {nflx.error_message}", style="bold red")
+
+    console.print(Panel(nflx_text, title="[bold red]Netflix Open Connect (OCA) Geolocation[/bold red]", expand=False))
+
+    # Also run full provider sweep on the detected IP
+    if detected_ip:
+        console.print(f"\n[bold blue]Cross-referencing RIPE and all GeoIP providers for detected IP:[/bold blue] [yellow]{detected_ip}[/yellow]\n")
+        providers = build_provider_list(
+            ipinfo_token=ipinfo_token,
+            ip2location_key=ip2location_key,
+            mmdb_path=mmdb,
+        )
+        report = asyncio.run(check_single_ip(detected_ip, providers=providers))
         format_single_report(report)
 
 

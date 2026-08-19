@@ -188,6 +188,12 @@ async def get_ripe_info(ip: str, client: Optional[httpx.AsyncClient] = None) -> 
             if route_origin:
                 info.route_origin = route_origin
 
+            # Check RFC 8805 geofeed in remarks
+            from .geofeed import check_rfc8805_geofeed
+            geofeed_res = await check_rfc8805_geofeed(ip, info.remarks, client)
+            info.geofeed_url = geofeed_res.geofeed_url
+            info.geofeed_status = geofeed_res.status_message
+
         return info
     finally:
         if close_client:

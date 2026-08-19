@@ -67,6 +67,163 @@ class IpWhoisProvider(GeoIPProvider):
             )
 
 
+class DbIpProvider(GeoIPProvider):
+    """api.db-ip.com free tier provider (HTTPS)."""
+    name = "db-ip.com"
+
+    async def lookup(self, ip: str, client: httpx.AsyncClient) -> GeoResult:
+        url = f"https://api.db-ip.com/v2/free/{ip}"
+        start = time.perf_counter()
+        try:
+            resp = await client.get(url, timeout=8.0, headers={"User-Agent": "geoip-check/0.1.0"})
+            elapsed = (time.perf_counter() - start) * 1000.0
+            resp.raise_for_status()
+            data = resp.json()
+
+            if data.get("error"):
+                return GeoResult(
+                    provider=self.name,
+                    ip=ip,
+                    success=False,
+                    error_message=data.get("error"),
+                    response_time_ms=elapsed,
+                )
+
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                country_code=data.get("countryCode"),
+                country_name=data.get("countryName"),
+                region=data.get("stateProv"),
+                city=data.get("city"),
+                response_time_ms=elapsed,
+                success=True,
+            )
+        except Exception as e:
+            elapsed = (time.perf_counter() - start) * 1000.0
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                success=False,
+                error_message=str(e),
+                response_time_ms=elapsed,
+            )
+
+
+class Ip2LocationIoProvider(GeoIPProvider):
+    """api.ip2location.io provider (free tier, HTTPS)."""
+    name = "ip2location.io"
+
+    def __init__(self, api_key: Optional[str] = None):
+        self.api_key = api_key
+
+    async def lookup(self, ip: str, client: httpx.AsyncClient) -> GeoResult:
+        url = f"https://api.ip2location.io/?ip={ip}"
+        if self.api_key:
+            url += f"&key={self.api_key}"
+        start = time.perf_counter()
+        try:
+            resp = await client.get(url, timeout=8.0, headers={"User-Agent": "geoip-check/0.1.0"})
+            elapsed = (time.perf_counter() - start) * 1000.0
+            resp.raise_for_status()
+            data = resp.json()
+
+            if data.get("error"):
+                return GeoResult(
+                    provider=self.name,
+                    ip=ip,
+                    success=False,
+                    error_message=data.get("error", {}).get("error_message", "Lookup failed"),
+                    response_time_ms=elapsed,
+                )
+
+            asn_val = data.get("asn")
+            asn_str = f"AS{asn_val}" if asn_val and not str(asn_val).startswith("AS") else asn_val
+
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                country_code=data.get("country_code"),
+                country_name=data.get("country_name"),
+                region=data.get("region_name"),
+                city=data.get("city_name"),
+                postal=data.get("zip_code"),
+                latitude=data.get("latitude"),
+                longitude=data.get("longitude"),
+                isp=data.get("as"),
+                org=data.get("as"),
+                as_number=asn_str,
+                as_name=data.get("as"),
+                response_time_ms=elapsed,
+                success=True,
+            )
+        except Exception as e:
+            elapsed = (time.perf_counter() - start) * 1000.0
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                success=False,
+                error_message=str(e),
+                response_time_ms=elapsed,
+            )
+
+
+class RipeStatGeolocProvider(GeoIPProvider):
+    """RIPE Stat official geolocation dataset API."""
+    name = "ripestat-geoloc"
+
+    async def lookup(self, ip: str, client: httpx.AsyncClient) -> GeoResult:
+        url = f"https://stat.ripe.net/data/geoloc/data.json?resource={ip}"
+        start = time.perf_counter()
+        try:
+            resp = await client.get(url, timeout=8.0, headers={"User-Agent": "geoip-check/0.1.0"})
+            elapsed = (time.perf_counter() - start) * 1000.0
+            resp.raise_for_status()
+            data = resp.json().get("data", {})
+            loc_resources = data.get("located_resources", [])
+            
+            country = None
+            city = None
+            lat = None
+            lon = None
+            if loc_resources:
+                locations = loc_resources[0].get("locations", [])
+                if locations:
+                    loc0 = locations[0]
+                    country = loc0.get("country")
+                    city = loc0.get("city") or None
+                    lat = loc0.get("latitude")
+                    lon = loc0.get("longitude")
+
+            if country:
+                return GeoResult(
+                    provider=self.name,
+                    ip=ip,
+                    country_code=country,
+                    city=city,
+                    latitude=lat,
+                    longitude=lon,
+                    response_time_ms=elapsed,
+                    success=True,
+                )
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                success=False,
+                error_message="No location found in RIPE Stat geoloc",
+                response_time_ms=elapsed,
+            )
+        except Exception as e:
+            elapsed = (time.perf_counter() - start) * 1000.0
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                success=False,
+                error_message=str(e),
+                response_time_ms=elapsed,
+            )
+
+
 class GeoIpLookupProvider(GeoIPProvider):
     """json.geoiplookup.io provider (HTTPS)."""
     name = "geoiplookup.io"
@@ -312,8 +469,84 @@ class CountryIsProvider(GeoIPProvider):
             )
 
 
+class MaxMindMmdbProvider(GeoIPProvider):
+    """Local MaxMind GeoLite2 / GeoIP2 .mmdb reader provider."""
+    name = "maxmind-local"
+
+    def __init__(self, mmdb_path: str):
+        self.mmdb_path = mmdb_path
+        self._reader = None
+
+    def _get_reader(self):
+        if self._reader is None:
+            try:
+                import maxminddb
+                self._reader = maxminddb.open_database(self.mmdb_path)
+            except Exception as e:
+                self._reader = e
+        return self._reader
+
+    async def lookup(self, ip: str, client: httpx.AsyncClient) -> GeoResult:
+        start = time.perf_counter()
+        reader = self._get_reader()
+        if isinstance(reader, Exception):
+            elapsed = (time.perf_counter() - start) * 1000.0
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                success=False,
+                error_message=f"Failed to open MMDB: {reader}",
+                response_time_ms=elapsed,
+            )
+        try:
+            data = reader.get(ip)
+            elapsed = (time.perf_counter() - start) * 1000.0
+            if not data:
+                return GeoResult(
+                    provider=self.name,
+                    ip=ip,
+                    success=False,
+                    error_message="IP not found in MMDB",
+                    response_time_ms=elapsed,
+                )
+
+            country = data.get("country", {}).get("iso_code") or data.get("registered_country", {}).get("iso_code")
+            city = data.get("city", {}).get("names", {}).get("en")
+            subdivisions = data.get("subdivisions", [])
+            region = subdivisions[0].get("names", {}).get("en") if subdivisions else None
+            postal = data.get("postal", {}).get("code")
+            location = data.get("location", {})
+            lat = location.get("latitude")
+            lon = location.get("longitude")
+
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                country_code=country,
+                city=city,
+                region=region,
+                postal=postal,
+                latitude=lat,
+                longitude=lon,
+                response_time_ms=elapsed,
+                success=True,
+            )
+        except Exception as e:
+            elapsed = (time.perf_counter() - start) * 1000.0
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                success=False,
+                error_message=str(e),
+                response_time_ms=elapsed,
+            )
+
+
 DEFAULT_PROVIDERS: List[GeoIPProvider] = [
     IpWhoisProvider(),
+    DbIpProvider(),
+    Ip2LocationIoProvider(),
+    RipeStatGeolocProvider(),
     GeoIpLookupProvider(),
     FreeIpApiProvider(),
     IpInfoProvider(),
