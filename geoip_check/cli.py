@@ -455,5 +455,161 @@ def myip_cmd(
         format_single_report(report)
 
 
+@app.command(name="providers")
+def providers_cmd():
+    """
+    List all supported registry, geolocation, and CDN/streaming services with their descriptions and industry users.
+    """
+    console.print("\n[bold cyan]Supported Geolocation Services, Official Registries & Diagnostic Probes[/bold cyan]\n")
+
+    # Authoritative & Standards Table
+    auth_table = Table(
+        title="1. Authoritative Registries & Open Standards (Used by Big Tech & CDNs)",
+        header_style="bold yellow",
+        expand=True,
+    )
+    auth_table.add_column("Service / Method", style="bold cyan", width=22)
+    auth_table.add_column("Type", style="bold magenta", width=18)
+    auth_table.add_column("Used By / Popular Apps", style="bold green", width=30)
+    auth_table.add_column("Description & Technical Rationale", style="white")
+
+    auth_table.add_row(
+        "RIPE NCC (RDAP/Stat)",
+        "Official Registry",
+        "European ISPs, Tier-1 Transits (FiberCop, TIM, Sparkle)",
+        "Official IETF RFC 7480-7484 RDAP & REST APIs. Authoritative legal source for inetnum, netname, country, org, and BGP routing origin.",
+    )
+    auth_table.add_row(
+        "RFC 8805 Geofeed",
+        "IETF Standard",
+        "Google, Cloudflare, Akamai, Amazon AWS, Microsoft",
+        "Automated self-published CSV geofeed referenced in WHOIS remarks. Crawled automatically every 24-72h by Google & major CDNs.",
+    )
+    auth_table.add_row(
+        "MaxMind GeoIP2 / MMDB",
+        "Tier-1 Commercial",
+        "Netflix, AWS CloudFront, Spotify, Reddit, DigitalOcean",
+        "The primary commercial GeoIP database licensed across tech giants. Supports local .mmdb files via --mmdb and Precision Web API.",
+    )
+
+    console.print(auth_table)
+    console.print()
+
+    # Active Diagnostic Traces Table
+    trace_table = Table(
+        title="2. Active Connection & Streaming Diagnostic Probes (geoip-check myip)",
+        header_style="bold red",
+        expand=True,
+    )
+    trace_table.add_column("Service", style="bold cyan", width=22)
+    trace_table.add_column("Diagnostic Target", style="bold magenta", width=18)
+    trace_table.add_column("Used By / Powers", style="bold green", width=30)
+    trace_table.add_column("What It Detects", style="white")
+
+    trace_table.add_row(
+        "Cloudflare CDN Trace",
+        "/cdn-cgi/trace",
+        "TikTok, Discord, OpenAI, Shopify, 20%+ of all websites",
+        "Detects viewer country (loc=IT) and the exact Anycast edge data center (colo=MXP Milan, FCO Rome, LHR London).",
+    )
+    trace_table.add_row(
+        "Netflix Open Connect",
+        "Fast.com / OCA API",
+        "Netflix Streaming Video (Global CDN)",
+        "Detects Netflix client country, city, ASN, and nearest serving Open Connect Appliance (OCA) server clusters.",
+    )
+
+    console.print(trace_table)
+    console.print()
+
+    # Public & Commercial GeoIP APIs Table
+    api_table = Table(
+        title="3. Public & Commercial GeoIP API Providers",
+        header_style="bold blue",
+        expand=True,
+    )
+    api_table.add_column("Provider", style="bold cyan", width=22)
+    api_table.add_column("Data Source Tier", style="bold magenta", width=18)
+    api_table.add_column("Notable Consumers", style="bold green", width=30)
+    api_table.add_column("Key Characteristics & Coverage", style="white")
+
+    api_table.add_row(
+        "ipinfo.io",
+        "Tier-1 Commercial",
+        "Datadog, Splunk, Palo Alto, GitHub, Enterprise SaaS",
+        "High-accuracy IP intelligence API. Fast updates; supports optional token via --ipinfo-token.",
+    )
+    api_table.add_row(
+        "ipdata.co",
+        "Commercial API",
+        "Segment, Stack Overflow, FinTech platforms",
+        "Enterprise IP intelligence with ASN and company metadata. Uses embedded web key by default or custom --ipdata-key.",
+    )
+    api_table.add_row(
+        "ip2location.io",
+        "Tier-1 Commercial",
+        "Banking, Fintech, Fraud Prevention, E-commerce",
+        "Widely used commercial database for geolocation, proxy detection, and compliance. Supports optional --ip2location-key.",
+    )
+    api_table.add_row(
+        "db-ip.com",
+        "Public / Commercial",
+        "Ad networks, Web Analytics, CDN Traffic Steering",
+        "Fast open API providing country, state/province, and city coordinates without mandatory key.",
+    )
+    api_table.add_row(
+        "ipwho.is",
+        "Commercial Public",
+        "Web localization, Payment gateways, E-commerce",
+        "Fast HTTPS REST API with live BGP/ASN connection details.",
+    )
+    api_table.add_row(
+        "ripestat-geoloc",
+        "RIR Geolocation",
+        "Network Researchers, RIPE NCC Members",
+        "RIPE NCC's built-in geolocation engine based on historical routing announcements.",
+    )
+    api_table.add_row(
+        "ipapi.co",
+        "Public API",
+        "Web applications, Currency & Language switchers",
+        "Reliable public GeoIP endpoint for frontend website localization.",
+    )
+    api_table.add_row(
+        "geoiplookup.io",
+        "Multi-feed Aggregator",
+        "Legacy Feed Auditing, ISP Migration Tracking",
+        "Aggregates older/secondary feeds; excellent for detecting stale UK allocations (e.g. MBB-POOLS Hatfield).",
+    )
+    api_table.add_row(
+        "freeipapi.com",
+        "Open Dataset",
+        "Open-source utilities, Developer tools",
+        "Free public GeoIP API based on open datasets; also captures legacy regional lag.",
+    )
+    api_table.add_row(
+        "country.is",
+        "Edge Routing DB",
+        "DNS Routers, Privacy apps, Edge workers",
+        "Ultra-low latency country-level resolution.",
+    )
+
+    console.print(api_table)
+    console.print("\n[dim]Run [bold]geoip-check check <target>[/bold] to query all providers or [bold]geoip-check myip[/bold] to diagnose your active connection.[/dim]\n")
+
+
+# Alias commands for convenience
+@app.command(name="services")
+def services_cmd():
+    """Alias for 'geoip-check providers'."""
+    providers_cmd()
+
+
+@app.command(name="list")
+def list_cmd():
+    """Alias for 'geoip-check providers'."""
+    providers_cmd()
+
+
 if __name__ == "__main__":
     app()

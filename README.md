@@ -138,7 +138,18 @@ geoip-check check 178.99.0.0/16 --samples 20 --export-json report.json --export-
 
 ---
 
-### 4. Compare Multiple Specific IPs
+### 4. List Supported Providers & Big Tech Usage
+
+To see an architectural breakdown of all supported registries, standards, commercial databases, and diagnostic endpoints—along with which popular applications (Netflix, AWS, Cloudflare, Google, etc.) rely on them:
+
+```bash
+geoip-check providers
+# (or aliases: geoip-check services / geoip-check list)
+```
+
+---
+
+### 5. Compare Multiple Specific IPs
 
 ```bash
 geoip-check compare 178.99.0.1 178.99.50.1 178.99.120.1
@@ -146,7 +157,7 @@ geoip-check compare 178.99.0.1 178.99.50.1 178.99.120.1
 
 ---
 
-### 5. Local MaxMind GeoIP2 / GeoLite2 Database Support
+### 6. Local MaxMind GeoIP2 / GeoLite2 Database Support
 
 If you have a local MaxMind `.mmdb` database file (e.g. `GeoLite2-City.mmdb` or `GeoIP2-City.mmdb`):
 
@@ -156,7 +167,7 @@ geoip-check check 178.99.0.1 --mmdb /path/to/GeoLite2-City.mmdb
 
 ---
 
-### 6. CLI Options & Flags
+### 7. CLI Options & Flags
 
 | Flag | Short | Default | Description |
 |------|-------|---------|-------------|
