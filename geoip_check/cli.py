@@ -21,6 +21,7 @@ from .providers import (
     DEFAULT_PROVIDERS,
     IpInfoProvider,
     Ip2LocationIoProvider,
+    IpDataProvider,
     MaxMindMmdbProvider,
     GeoIPProvider,
 )
@@ -37,6 +38,7 @@ console = Console()
 def build_provider_list(
     ipinfo_token: Optional[str] = None,
     ip2location_key: Optional[str] = None,
+    ipdata_key: Optional[str] = None,
     mmdb_path: Optional[str] = None,
 ) -> List[GeoIPProvider]:
     """Assemble configured list of GeoIP providers."""
@@ -47,6 +49,9 @@ def build_provider_list(
 
     if ip2location_key:
         providers = [p for p in providers if p.name != "ip2location.io"] + [Ip2LocationIoProvider(api_key=ip2location_key)]
+
+    if ipdata_key:
+        providers = [p for p in providers if p.name != "ipdata.co"] + [IpDataProvider(api_key=ipdata_key)]
 
     if mmdb_path:
         providers.append(MaxMindMmdbProvider(mmdb_path=mmdb_path))
@@ -229,6 +234,7 @@ def check_cmd(
     delay: float = typer.Option(0.5, "--delay", "-d", help="Delay in seconds between provider queries to respect rate limits"),
     ipinfo_token: Optional[str] = typer.Option(None, "--ipinfo-token", help="Optional API token for ipinfo.io"),
     ip2location_key: Optional[str] = typer.Option(None, "--ip2location-key", help="Optional API key for ip2location.io"),
+    ipdata_key: Optional[str] = typer.Option(None, "--ipdata-key", help="Optional API key for ipdata.co"),
     mmdb: Optional[str] = typer.Option(None, "--mmdb", help="Optional path to local MaxMind GeoLite2/GeoIP2 .mmdb file"),
     export_json: Optional[str] = typer.Option(None, "--export-json", help="Path to export report as JSON"),
     export_csv: Optional[str] = typer.Option(None, "--export-csv", help="Path to export report as CSV"),
@@ -239,6 +245,7 @@ def check_cmd(
     providers = build_provider_list(
         ipinfo_token=ipinfo_token,
         ip2location_key=ip2location_key,
+        ipdata_key=ipdata_key,
         mmdb_path=mmdb,
     )
 
@@ -363,6 +370,7 @@ def compare_cmd(
     ips: List[str] = typer.Argument(..., help="List of specific IP addresses to compare"),
     ipinfo_token: Optional[str] = typer.Option(None, "--ipinfo-token", help="Optional API token for ipinfo.io"),
     ip2location_key: Optional[str] = typer.Option(None, "--ip2location-key", help="Optional API key for ip2location.io"),
+    ipdata_key: Optional[str] = typer.Option(None, "--ipdata-key", help="Optional API key for ipdata.co"),
     mmdb: Optional[str] = typer.Option(None, "--mmdb", help="Optional path to local MaxMind GeoLite2/GeoIP2 .mmdb file"),
 ):
     """
@@ -371,6 +379,7 @@ def compare_cmd(
     providers = build_provider_list(
         ipinfo_token=ipinfo_token,
         ip2location_key=ip2location_key,
+        ipdata_key=ipdata_key,
         mmdb_path=mmdb,
     )
 
@@ -383,6 +392,7 @@ def compare_cmd(
 def myip_cmd(
     ipinfo_token: Optional[str] = typer.Option(None, "--ipinfo-token", help="Optional API token for ipinfo.io"),
     ip2location_key: Optional[str] = typer.Option(None, "--ip2location-key", help="Optional API key for ip2location.io"),
+    ipdata_key: Optional[str] = typer.Option(None, "--ipdata-key", help="Optional API key for ipdata.co"),
     mmdb: Optional[str] = typer.Option(None, "--mmdb", help="Optional path to local MaxMind GeoLite2/GeoIP2 .mmdb file"),
 ):
     """
@@ -438,6 +448,7 @@ def myip_cmd(
         providers = build_provider_list(
             ipinfo_token=ipinfo_token,
             ip2location_key=ip2location_key,
+            ipdata_key=ipdata_key,
             mmdb_path=mmdb,
         )
         report = asyncio.run(check_single_ip(detected_ip, providers=providers))

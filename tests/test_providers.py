@@ -74,3 +74,45 @@ async def test_geoiplookup_provider_parsing(monkeypatch):
         assert res.country_code == "GB"
         assert res.city == "Hatfield"
         assert res.isp == "MBB-POOLS"
+
+
+@pytest.mark.asyncio
+async def test_ipdata_provider_parsing(monkeypatch):
+    from geoip_check.providers import IpDataProvider
+    provider = IpDataProvider(api_key="dummy-test-key")
+    mock_data = {
+        "ip": "178.99.0.1",
+        "country_name": "Italy",
+        "country_code": "IT",
+        "region": "Lombardy",
+        "city": "Milan",
+        "postal": "20121",
+        "latitude": 45.4642,
+        "longitude": 9.1900,
+        "asn": {
+            "asn": "AS213677",
+            "name": "Fibercop S.p.A.",
+        },
+        "company": {
+            "name": "Fibercop S.p.A.",
+        }
+    }
+
+    class MockResp:
+        status_code = 200
+        def raise_for_status(self):
+            pass
+        def json(self):
+            return mock_data
+
+    async def mock_get(*args, **kwargs):
+        return MockResp()
+
+    async with httpx.AsyncClient() as client:
+        monkeypatch.setattr(client, "get", mock_get)
+        res = await provider.lookup("178.99.0.1", client)
+        assert res.success
+        assert res.country_code == "IT"
+        assert res.city == "Milan"
+        assert res.as_number == "AS213677"
+        assert res.isp == "Fibercop S.p.A."

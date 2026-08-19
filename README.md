@@ -168,6 +168,7 @@ geoip-check check 178.99.0.1 --mmdb /path/to/GeoLite2-City.mmdb
 | `--mmdb` | | `None` | Path to local MaxMind `.mmdb` database file |
 | `--ipinfo-token` | | `None` | Optional API token for `ipinfo.io` (higher quota) |
 | `--ip2location-key` | | `None` | Optional API key for `ip2location.io` |
+| `--ipdata-key` | | `None` | Optional API key for `ipdata.co` (or set `IPDATA_API_KEY` env var) |
 | `--export-json` | | `None` | File path to export full report as JSON |
 | `--export-csv` | | `None` | File path to export results as CSV |
 

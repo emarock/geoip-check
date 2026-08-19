@@ -542,6 +542,97 @@ class MaxMindMmdbProvider(GeoIPProvider):
             )
 
 
+DEFAULT_IPDATA_KEY = "eca677b284b3bac29eb72f5e496aa9047f26543605efe99ff2ce35c9"
+
+
+class IpDataProvider(GeoIPProvider):
+    """ipdata.co provider (HTTPS). Uses embedded web key by default if none provided."""
+    name = "ipdata.co"
+
+    def __init__(self, api_key: Optional[str] = None):
+        import os
+        self.api_key = api_key or os.environ.get("IPDATA_API_KEY") or DEFAULT_IPDATA_KEY
+
+    async def lookup(self, ip: str, client: httpx.AsyncClient) -> GeoResult:
+        if not self.api_key:
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                success=False,
+                error_message="Requires API key (pass --ipdata-key or set IPDATA_API_KEY)",
+            )
+        url = f"https://api.ipdata.co/{ip}?api-key={self.api_key}"
+        start = time.perf_counter()
+        try:
+            headers = {
+                "User-Agent": "geoip-check/0.1.0",
+                "Referer": "https://ipdata.co/",
+                "Origin": "https://ipdata.co",
+            }
+            resp = await client.get(url, timeout=8.0, headers=headers)
+            elapsed = (time.perf_counter() - start) * 1000.0
+            if resp.status_code in (401, 403):
+                return GeoResult(
+                    provider=self.name,
+                    ip=ip,
+                    success=False,
+                    error_message="Invalid or unauthorized API key (or IP not in whitelist)",
+                    response_time_ms=elapsed,
+                )
+            if resp.status_code == 429:
+                return GeoResult(
+                    provider=self.name,
+                    ip=ip,
+                    success=False,
+                    error_message="Rate limit exceeded (429)",
+                    response_time_ms=elapsed,
+                )
+            resp.raise_for_status()
+            data = resp.json()
+
+            if "message" in data and "country_code" not in data:
+                return GeoResult(
+                    provider=self.name,
+                    ip=ip,
+                    success=False,
+                    error_message=data.get("message", "Lookup failed"),
+                    response_time_ms=elapsed,
+                )
+
+            asn_info = data.get("asn", {})
+            asn_val = asn_info.get("asn") if isinstance(asn_info, dict) else None
+            as_name = asn_info.get("name") if isinstance(asn_info, dict) else None
+            company_info = data.get("company", {})
+            company_name = company_info.get("name") if isinstance(company_info, dict) else None
+
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                country_code=data.get("country_code"),
+                country_name=data.get("country_name"),
+                region=data.get("region"),
+                city=data.get("city"),
+                postal=data.get("postal"),
+                latitude=data.get("latitude"),
+                longitude=data.get("longitude"),
+                isp=company_name or as_name,
+                org=company_name,
+                as_number=asn_val,
+                as_name=as_name,
+                response_time_ms=elapsed,
+                success=True,
+            )
+        except Exception as e:
+            elapsed = (time.perf_counter() - start) * 1000.0
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                success=False,
+                error_message=str(e),
+                response_time_ms=elapsed,
+            )
+
+
 DEFAULT_PROVIDERS: List[GeoIPProvider] = [
     IpWhoisProvider(),
     DbIpProvider(),
@@ -552,6 +643,7 @@ DEFAULT_PROVIDERS: List[GeoIPProvider] = [
     IpInfoProvider(),
     IpApiCoProvider(),
     CountryIsProvider(),
+    IpDataProvider(),
 ]
 
 
