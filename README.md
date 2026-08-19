@@ -58,6 +58,24 @@ pip install -e .
 
 ## 💻 Usage
 
+### 💡 Quick Help & Commands Overview
+
+Run `geoip-check --help` anytime for the full list of available commands and global options:
+
+```bash
+geoip-check --help
+```
+
+You can also inspect command-specific options by adding `--help` after any subcommand:
+```bash
+geoip-check check --help
+geoip-check myip --help
+geoip-check compare --help
+geoip-check providers --help
+```
+
+---
+
 ### 1. Check a Single IP Address
 
 ```bash
@@ -91,6 +109,7 @@ python -m geoip_check check 178.99.0.1
 │ ipinfo.io       │ IT      │ Milan    │ Fiberc… │ AS213677 │   234ms │  MATCH  │
 │ ipapi.co        │ IT      │ Marco    │ -       │ -        │   310ms │  MATCH  │
 │ country.is      │ IT      │ -        │ -       │ -        │   127ms │  MATCH  │
+│ ipdata.co       │ IT/Fail │ -        │ -       │ -        │    91ms │  ...    │
 └─────────────────┴─────────┴──────────┴─────────┴──────────┴─────────┴─────────┘
 ⚠️  Discrepancies detected: 2 provider(s) still geolocate this IP outside of official RIPE registry country (IT).
   • geoiplookup.io (reports GB, expected IT)
