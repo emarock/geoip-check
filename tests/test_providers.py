@@ -20,8 +20,8 @@ async def test_ipwhois_provider_parsing(monkeypatch):
         "longitude": 9.1900,
         "connection": {
             "asn": 213677,
-            "org": "Fibercop S.p.A",
-            "isp": "Fibercop S.p.A."
+            "org": "Broadband Provider S.p.A.",
+            "isp": "Broadband Provider S.p.A."
         }
     }
 
@@ -40,7 +40,7 @@ async def test_ipwhois_provider_parsing(monkeypatch):
         assert res.country_code == "IT"
         assert res.city == "Milan"
         assert res.as_number == "AS213677"
-        assert res.isp == "Fibercop S.p.A."
+        assert res.isp == "Broadband Provider S.p.A."
 
 
 @pytest.mark.asyncio
@@ -91,10 +91,10 @@ async def test_ipdata_provider_parsing(monkeypatch):
         "longitude": 9.1900,
         "asn": {
             "asn": "AS213677",
-            "name": "Fibercop S.p.A.",
+            "name": "Broadband Provider S.p.A.",
         },
         "company": {
-            "name": "Fibercop S.p.A.",
+            "name": "Broadband Provider S.p.A.",
         }
     }
 
@@ -115,4 +115,4 @@ async def test_ipdata_provider_parsing(monkeypatch):
         assert res.country_code == "IT"
         assert res.city == "Milan"
         assert res.as_number == "AS213677"
-        assert res.isp == "Fibercop S.p.A."
+        assert res.isp == "Broadband Provider S.p.A."

@@ -11,14 +11,14 @@ from geoip_check.ripe import fetch_ripe_rdap, fetch_ripe_stat_whois, get_ripe_in
 async def test_fetch_ripe_rdap_mock(monkeypatch):
     sample_rdap_response = {
         "handle": "178.99.0.0 - 178.99.255.255",
-        "name": "IT-FIBERCOP-SPA-20091118",
+        "name": "IT-ISP-EXAMPLE-2026",
         "country": "IT",
         "type": "ALLOCATED PA",
         "entities": [
             {
-                "handle": "FIBERCOP-CONTACT",
+                "handle": "ISP-CONTACT",
                 "roles": ["registrant"],
-                "vcardArray": ["vcard", [["fn", {}, "text", "FiberCop S.p.A."]]]
+                "vcardArray": ["vcard", [["fn", {}, "text", "Example Broadband S.p.A."]]]
             }
         ],
         "events": [
@@ -41,7 +41,7 @@ async def test_fetch_ripe_rdap_mock(monkeypatch):
         info = await fetch_ripe_rdap(client, "178.99.0.1")
         assert info is not None
         assert info.inetnum == "178.99.0.0 - 178.99.255.255"
-        assert info.netname == "IT-FIBERCOP-SPA-20091118"
+        assert info.netname == "IT-ISP-EXAMPLE-2026"
         assert info.country == "IT"
-        assert info.org_name == "FiberCop S.p.A."
+        assert info.org_name == "Example Broadband S.p.A."
         assert info.last_modified == "2026-08-06T11:45:33Z"

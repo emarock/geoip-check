@@ -476,7 +476,7 @@ def providers_cmd():
     auth_table.add_row(
         "RIPE NCC (RDAP/Stat)",
         "Official Registry",
-        "European ISPs, Tier-1 Transits (FiberCop, TIM, Sparkle)",
+        "European ISPs, Tier-1 Transit Operators, Registrars",
         "Official IETF RFC 7480-7484 RDAP & REST APIs. Authoritative legal source for inetnum, netname, country, org, and BGP routing origin.",
     )
     auth_table.add_row(

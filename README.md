@@ -4,16 +4,16 @@ A Python CLI tool and library to verify official **RIPE NCC** registry status, v
 
 ---
 
-## 📌 Context: The `178.99.0.0/16` FiberCop Pool
+## 📌 Context: IP Prefix Reallocation & Geolocation Lag (e.g. `178.99.0.0/16`)
 
-The `178.99.0.0/16` IPv4 address block was previously assigned in the United Kingdom (often labeled as *MBB Pools / Hatfield, England*). It has recently been acquired/reallocated by **FiberCop S.p.A.** (`AS213677` / `AS3269`) for broadband services in **Italy**.
+IPv4 address exhaustion has led to frequent transfers and reallocations of address blocks across organizations and national borders. When an address pool (such as `178.99.0.0/16`, previously used in the United Kingdom as part of legacy mobile broadband pools) is reallocated to an Internet Service Provider (ISP) in **Italy**, official Regional Internet Registry (**RIPE NCC**) records are updated to reflect the new country (`IT`).
 
-While the official **RIPE NCC** registry properly shows `IT-FIBERCOP-SPA-20091118` in Italy (`IT`), several public geolocation databases and CDN/geo feeds still lag behind, misidentifying users with these IP addresses as being located in Great Britain (`GB`).
+However, third-party geolocation databases and CDN feeds update at varying intervals, often continuing to associate the block with the previous country (`GB` / United Kingdom) for weeks or months. This causes geo-blocking, incorrect localization, or misrouted traffic.
 
 `geoip-check` allows network operators, engineers, and users to:
 1. Fetch authoritative RIPE registration details via RDAP and RIPE Stat APIs.
 2. Check for published **RFC 8805 Geofeeds** in RIPE remarks (used by Google, Cloudflare, Akamai, AWS).
-3. Query 9+ independent public GeoIP providers in parallel.
+3. Query 10 independent public GeoIP providers in parallel.
 4. Support local **MaxMind GeoLite2/GeoIP2 (`.mmdb`)** databases.
 5. Diagnose active connections directly against **Cloudflare CDN Edge** (`/cdn-cgi/trace`) and **Netflix Open Connect** (`Fast.com`).
 6. Flag any provider reporting mismatched countries (e.g. `GB` vs `IT`).
@@ -88,9 +88,9 @@ python -m geoip_check check 178.99.0.1
 ```
 ╭───────────────── RIPE NCC Official Registration: 178.99.0.1 ─────────────────╮
 │ Inetnum:          178.99.0.0 - 178.99.255.255                                │
-│ Netname:          IT-FIBERCOP-SPA-20091118                                   │
+│ Netname:          IT-BROADBAND-POOL                                          │
 │ Country (RIPE):    IT                                                        │
-│ Organization:     FIBERCOP-CONTACT                                           │
+│ Organization:     ISP-CONTACT                                                │
 │ Status:           ALLOCATED PA                                               │
 │ Last Modified:    2026-08-19T09:49:14Z                                       │
 │ RFC 8805 Geofeed: No RFC 8805 Geofeed declared in RIPE remarks (Recommended  │
@@ -100,13 +100,13 @@ python -m geoip_check check 178.99.0.1
 ┏━━━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┓
 ┃ Provider        ┃ Country ┃ Region   ┃ Org     ┃ ASN      ┃ Latency ┃ vs RIPE ┃
 ┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━┩
-│ ipwho.is        │ IT      │ Milan    │ Fiberc… │ AS213677 │   155ms │  MATCH  │
+│ ipwho.is        │ IT      │ Milan    │ ISP     │ AS213677 │   155ms │  MATCH  │
 │ db-ip.com       │ IT      │ Milan    │ -       │ -        │   116ms │  MATCH  │
-│ ip2location.io  │ IT      │ Marco    │ Fiberc… │ AS213677 │   213ms │  MATCH  │
+│ ip2location.io  │ IT      │ Marco    │ ISP     │ AS213677 │   213ms │  MATCH  │
 │ ripestat-geoloc │ IT      │ -        │ -       │ -        │   189ms │  MATCH  │
 │ geoiplookup.io  │ GB      │ Hatfield │ MBB-PO… │ -        │   141ms │ MISMATCH│
 │ freeipapi.com   │ GB      │ Hatfield │ -       │ -        │   203ms │ MISMATCH│
-│ ipinfo.io       │ IT      │ Milan    │ Fiberc… │ AS213677 │   234ms │  MATCH  │
+│ ipinfo.io       │ IT      │ Milan    │ ISP     │ AS213677 │   234ms │  MATCH  │
 │ ipapi.co        │ IT      │ Marco    │ -       │ -        │   310ms │  MATCH  │
 │ country.is      │ IT      │ -        │ -       │ -        │   127ms │  MATCH  │
 │ ipdata.co       │ IT/Fail │ -        │ -       │ -        │    91ms │  ...    │

@@ -6,12 +6,12 @@ This document records the architectural decisions, design rationale, investigati
 
 ## 1. Context & Problem Statement
 
-IPv4 exhaustion has led to frequent transfers, mergers, and reallocations of address blocks across organizations and national borders. When **FiberCop S.p.A.** acquired the `178.99.0.0/16` pool (previously used in the UK as part of MBB mobile broadband / legacy allocations), the official Regional Internet Registry (**RIPE NCC**) database was updated to reflect Italian ownership (`IT-FIBERCOP-SPA-20091118`, country `IT`).
+IPv4 exhaustion has led to frequent transfers, mergers, and reallocations of address blocks across organizations and national borders. When an Italian Internet Service Provider (ISP) acquires an address block (such as the `178.99.0.0/16` pool, previously used in the UK as part of MBB mobile broadband / legacy allocations), the official Regional Internet Registry (**RIPE NCC**) database is updated to reflect Italian ownership (`country: IT`).
 
 However, third-party geolocation databases (MaxMind, DB-IP, IP2Location, and services scraping or caching them) update at varying intervals:
 - Commercial GeoIP databases with daily/weekly updates generally picked up the transfer quickly.
 - Free/cached tiers, legacy datasets, and unmaintained scrapers continue to associate `178.99.0.0/16` with the UK (e.g. Hatfield, England, MBB Pools).
-- End users on these FiberCop connections experience geo-blocking, incorrect localized currency/language on streaming services or e-commerce sites, and misrouted traffic.
+- End users on these broadband connections experience geo-blocking, incorrect localized currency/language on streaming services or e-commerce sites, and misrouted traffic.
 
 ---
 
@@ -23,7 +23,7 @@ However, third-party geolocation databases (MaxMind, DB-IP, IP2Location, and ser
   - Returns clean, structured JSON with handles, organization names, maintainers, country codes, and event timestamps.
 - **Secondary / Enrichment: RIPE Stat Data API (`https://stat.ripe.net/data/`)**:
   - RIPE Stat provides open, unauthenticated REST endpoints.
-  - Used for fallback whois queries and querying BGP routing origin (`/routing-status`), which shows active origin AS numbers (e.g., `AS213677` / `AS3269`).
+  - Used for fallback whois queries and querying BGP routing origin (`/routing-status`), which shows active origin AS numbers.
 
 ### 2.2 Public GeoIP Providers Selection
 We selected public providers that meet three criteria:
@@ -36,6 +36,9 @@ We selected public providers that meet three criteria:
    - `ipinfo.io`: Authoritative industry-standard IP data (with optional token support).
    - `ipapi.co`: Widely used public GeoIP API.
    - `country.is`: Ultra-low latency country-level routing database.
+   - `db-ip.com`: Free API for city/region resolution.
+   - `ip2location.io`: Established commercial database provider.
+   - `ipdata.co`: Enterprise IP intelligence with embedded key support.
 
 ### 2.3 Rate Limiting & Concurrency Architecture
 - Implemented using Python's `asyncio` with `asyncio.Semaphore` to cap concurrent network connections.
@@ -55,21 +58,21 @@ Live verification conducted using this tool yielded the following findings:
 
 1. **RIPE NCC Registry**:
    - **Inetnum**: `178.99.0.0 - 178.99.255.255`
-   - **Netname**: `IT-FIBERCOP-SPA-20091118`
    - **Country**: `IT` (Italy)
-   - **Organization**: `FIBERCOP-CONTACT`
    - **Status**: `ALLOCATED PA`
    - **Origin ASN**: `AS213677` / `AS3269`
 
 2. **GeoIP Provider Split**:
-   - **`ipwho.is`**: ✅ `IT` (Milan, Lombardy, AS213677 Fibercop S.p.A.)
-   - **`ipinfo.io`**: ✅ `IT` (Milan, Lombardy, AS213677 Fibercop S.p.A.)
+   - **`ipwho.is`**: ✅ `IT` (Milan, Lombardy)
+   - **`ipinfo.io`**: ✅ `IT` (Milan, Lombardy)
    - **`ipapi.co`**: ✅ `IT` (Marco / Trentino-Alto Adige)
+   - **`db-ip.com`**: ✅ `IT` (Milan, Lombardy)
+   - **`ip2location.io`**: ✅ `IT` (Marco / Trentino-Alto Adige)
    - **`country.is`**: ✅ `IT`
    - **`geoiplookup.io`**: ❌ `GB` (Hatfield, England, MBB-POOLS)
    - **`freeipapi.com`**: ❌ `GB` (Hatfield, England)
 
-**Conclusion**: The official RIPE registration and Tier-1 GeoIP providers (`ipinfo.io`, `ipwho.is`) have updated to Italy. However, downstream services and secondary GeoIP databases still retain the legacy UK allocation data.
+**Conclusion**: The official RIPE registration and Tier-1 GeoIP providers (`ipinfo.io`, `ipwho.is`, `ip2location.io`, `db-ip.com`) have updated to Italy. However, downstream services and secondary GeoIP databases still retain the legacy UK allocation data.
 
 ---
 
@@ -81,9 +84,9 @@ For network operators experiencing geolocation lag after an IP prefix transfer:
 Add a `geofeed` remark attribute to the `inetnum` object in the RIPE Database:
 ```text
 inetnum:        178.99.0.0 - 178.99.255.255
-netname:        IT-FIBERCOP-SPA-20091118
+netname:        IT-BROADBAND-POOL
 country:        IT
-remarks:        Geofeed https://geofeed.fibercop.it/geofeed.csv
+remarks:        Geofeed https://geofeed.example.com/geofeed.csv
 ```
 
 The CSV hosted at that URL should follow RFC 8805:

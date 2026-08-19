@@ -6,7 +6,7 @@ from geoip_check.models import RipeRegistrationInfo, GeoResult, IpCheckReport
 
 
 def test_discrepancy_detection_match():
-    ripe = RipeRegistrationInfo(ip="178.99.0.1", country="IT", netname="FIBERCOP-NET")
+    ripe = RipeRegistrationInfo(ip="178.99.0.1", country="IT", netname="TEST-NET")
     res1 = GeoResult(provider="ip-api.com", ip="178.99.0.1", country_code="IT", success=True)
     res2 = GeoResult(provider="ipwhois.app", ip="178.99.0.1", country_code="IT", success=True)
 
@@ -20,7 +20,7 @@ def test_discrepancy_detection_match():
 
 
 def test_discrepancy_detection_mismatch():
-    ripe = RipeRegistrationInfo(ip="178.99.0.1", country="IT", netname="FIBERCOP-NET")
+    ripe = RipeRegistrationInfo(ip="178.99.0.1", country="IT", netname="TEST-NET")
     res1 = GeoResult(provider="ip-api.com", ip="178.99.0.1", country_code="GB", success=True)
     res2 = GeoResult(provider="ipwhois.app", ip="178.99.0.1", country_code="IT", success=True)
 
