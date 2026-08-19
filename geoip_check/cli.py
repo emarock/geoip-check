@@ -598,18 +598,5 @@ def providers_cmd():
     console.print("\n[dim]Run [bold]geoip-check check <target>[/bold] to query all providers or [bold]geoip-check myip[/bold] to diagnose your active connection.[/dim]\n")
 
 
-# Alias commands for convenience
-@app.command(name="services")
-def services_cmd():
-    """Alias for 'geoip-check providers'."""
-    providers_cmd()
-
-
-@app.command(name="list")
-def list_cmd():
-    """Alias for 'geoip-check providers'."""
-    providers_cmd()
-
-
 if __name__ == "__main__":
     app()

@@ -144,7 +144,6 @@ To see an architectural breakdown of all supported registries, standards, commer
 
 ```bash
 geoip-check providers
-# (or aliases: geoip-check services / geoip-check list)
 ```
 
 ---
