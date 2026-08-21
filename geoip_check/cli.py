@@ -23,6 +23,7 @@ from .providers import (
     Ip2LocationIoProvider,
     IpDataProvider,
     MaxMindMmdbProvider,
+    MaxMindWebProvider,
     GeoIPProvider,
 )
 from .client_trace import run_client_trace
@@ -39,6 +40,7 @@ def build_provider_list(
     ipinfo_token: Optional[str] = None,
     ip2location_key: Optional[str] = None,
     ipdata_key: Optional[str] = None,
+    maxmind_token: Optional[str] = None,
     mmdb_path: Optional[str] = None,
 ) -> List[GeoIPProvider]:
     """Assemble configured list of GeoIP providers."""
@@ -52,6 +54,9 @@ def build_provider_list(
 
     if ipdata_key:
         providers = [p for p in providers if p.name != "ipdata.co"] + [IpDataProvider(api_key=ipdata_key)]
+
+    if maxmind_token:
+        providers = [p for p in providers if p.name != "maxmind-web"] + [MaxMindWebProvider(token=maxmind_token)]
 
     if mmdb_path:
         providers.append(MaxMindMmdbProvider(mmdb_path=mmdb_path))
@@ -235,6 +240,7 @@ def check_cmd(
     ipinfo_token: Optional[str] = typer.Option(None, "--ipinfo-token", help="Optional API token for ipinfo.io"),
     ip2location_key: Optional[str] = typer.Option(None, "--ip2location-key", help="Optional API key for ip2location.io"),
     ipdata_key: Optional[str] = typer.Option(None, "--ipdata-key", help="Optional API key for ipdata.co"),
+    maxmind_token: Optional[str] = typer.Option(None, "--maxmind-token", help="Optional demo/Bearer token for maxmind-web (MaxMind GeoIP2 demo)"),
     mmdb: Optional[str] = typer.Option(None, "--mmdb", help="Optional path to local MaxMind GeoLite2/GeoIP2 .mmdb file"),
     export_json: Optional[str] = typer.Option(None, "--export-json", help="Path to export report as JSON"),
     export_csv: Optional[str] = typer.Option(None, "--export-csv", help="Path to export report as CSV"),
@@ -246,6 +252,7 @@ def check_cmd(
         ipinfo_token=ipinfo_token,
         ip2location_key=ip2location_key,
         ipdata_key=ipdata_key,
+        maxmind_token=maxmind_token,
         mmdb_path=mmdb,
     )
 
@@ -371,6 +378,7 @@ def compare_cmd(
     ipinfo_token: Optional[str] = typer.Option(None, "--ipinfo-token", help="Optional API token for ipinfo.io"),
     ip2location_key: Optional[str] = typer.Option(None, "--ip2location-key", help="Optional API key for ip2location.io"),
     ipdata_key: Optional[str] = typer.Option(None, "--ipdata-key", help="Optional API key for ipdata.co"),
+    maxmind_token: Optional[str] = typer.Option(None, "--maxmind-token", help="Optional demo/Bearer token for maxmind-web (MaxMind GeoIP2 demo)"),
     mmdb: Optional[str] = typer.Option(None, "--mmdb", help="Optional path to local MaxMind GeoLite2/GeoIP2 .mmdb file"),
 ):
     """
@@ -380,6 +388,7 @@ def compare_cmd(
         ipinfo_token=ipinfo_token,
         ip2location_key=ip2location_key,
         ipdata_key=ipdata_key,
+        maxmind_token=maxmind_token,
         mmdb_path=mmdb,
     )
 
@@ -393,6 +402,7 @@ def myip_cmd(
     ipinfo_token: Optional[str] = typer.Option(None, "--ipinfo-token", help="Optional API token for ipinfo.io"),
     ip2location_key: Optional[str] = typer.Option(None, "--ip2location-key", help="Optional API key for ip2location.io"),
     ipdata_key: Optional[str] = typer.Option(None, "--ipdata-key", help="Optional API key for ipdata.co"),
+    maxmind_token: Optional[str] = typer.Option(None, "--maxmind-token", help="Optional demo/Bearer token for maxmind-web (MaxMind GeoIP2 demo)"),
     mmdb: Optional[str] = typer.Option(None, "--mmdb", help="Optional path to local MaxMind GeoLite2/GeoIP2 .mmdb file"),
 ):
     """
@@ -449,6 +459,7 @@ def myip_cmd(
             ipinfo_token=ipinfo_token,
             ip2location_key=ip2location_key,
             ipdata_key=ipdata_key,
+            maxmind_token=maxmind_token,
             mmdb_path=mmdb,
         )
         report = asyncio.run(check_single_ip(detected_ip, providers=providers))
@@ -533,6 +544,12 @@ def providers_cmd():
     api_table.add_column("Notable Consumers", style="bold green", width=30)
     api_table.add_column("Key Characteristics & Coverage", style="white")
 
+    api_table.add_row(
+        "maxmind-web",
+        "Tier-1 Commercial",
+        "MaxMind GeoIP2 Precision Web Demo",
+        "Official live MaxMind GeoIP2 Precision City web resolution. Auto-fetches demo session token or uses --maxmind-token.",
+    )
     api_table.add_row(
         "ipinfo.io",
         "Tier-1 Commercial",

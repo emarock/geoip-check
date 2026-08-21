@@ -633,6 +633,168 @@ class IpDataProvider(GeoIPProvider):
             )
 
 
+class MaxMindWebProvider(GeoIPProvider):
+    """MaxMind GeoIP2 Web Services Demo provider (HTTPS).
+
+    Scrapes the demo CSRF token and requests a demo Bearer JWT to query the
+    official GeoIP2 Precision City web endpoint.
+    """
+    name = "maxmind-web"
+
+    def __init__(self, token: Optional[str] = None):
+        import os
+        self._custom_token = bool(token or os.environ.get("MAXMIND_DEMO_TOKEN"))
+        self._token: Optional[str] = token or os.environ.get("MAXMIND_DEMO_TOKEN")
+        self._lock = asyncio.Lock()
+
+    async def _fetch_token(self, client: httpx.AsyncClient) -> str:
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        }
+        r = await client.get("https://www.maxmind.com/en/geoip-web-services-demo", headers=headers, timeout=8.0)
+        r.raise_for_status()
+
+        import re
+        csrf = None
+        for pattern in [
+            r"name=[\"\x27]csrf_token[\"\x27]\s+value=[\"\x27]([^\x27\"]+)[\"\x27]",
+            r"value=[\"\x27]([^\x27\"]+)[\"\x27]\s+name=[\"\x27]csrf_token[\"\x27]",
+            r"name=[\"\x27]csrf-token[\"\x27]\s+content=[\"\x27]([^\x27\"]+)[\"\x27]",
+            r"content=[\"\x27]([^\x27\"]+)[\"\x27]\s+name=[\"\x27]csrf-token[\"\x27]",
+            r"[\"\x27]csrfToken[\"\x27]\s*:\s*[\"\x27]([^\x27\"]+)[\"\x27]",
+        ]:
+            m = re.search(pattern, r.text, re.IGNORECASE)
+            if m:
+                csrf = m.group(1)
+                break
+
+        if not csrf:
+            raise RuntimeError("Could not find CSRF token on MaxMind demo page")
+
+        token_headers = {
+            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "Accept": "*/*",
+            "Origin": "https://www.maxmind.com",
+            "Referer": "https://www.maxmind.com/en/geoip-web-services-demo",
+            "X-CSRF-Token": csrf,
+        }
+        token_res = await client.post("https://www.maxmind.com/en/geoip2/demo/token", headers=token_headers, timeout=8.0)
+        token_res.raise_for_status()
+        token_data = token_res.json()
+        token = token_data.get("token")
+        if not token:
+            raise RuntimeError("No token returned by MaxMind demo token endpoint")
+        return token
+
+    async def _get_token(self, client: httpx.AsyncClient) -> str:
+        if self._token:
+            return self._token
+        async with self._lock:
+            if self._token:
+                return self._token
+            self._token = await self._fetch_token(client)
+            return self._token
+
+    async def lookup(self, ip: str, client: httpx.AsyncClient) -> GeoResult:
+        start = time.perf_counter()
+        try:
+            token = await self._get_token(client)
+            geo_headers = {
+                "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                "Accept": "*/*",
+                "Authorization": f"Bearer {token}",
+                "Origin": "https://www.maxmind.com",
+                "Referer": "https://www.maxmind.com/",
+            }
+            url = f"https://geoip.maxmind.com/geoip/v2.1/city/{ip}?demo=1"
+            resp = await client.get(url, headers=geo_headers, timeout=8.0)
+
+            # Retry once if token expired and wasn't manually set
+            if resp.status_code in (401, 403) and not self._custom_token:
+                async with self._lock:
+                    self._token = None
+                token = await self._get_token(client)
+                geo_headers["Authorization"] = f"Bearer {token}"
+                resp = await client.get(url, headers=geo_headers, timeout=8.0)
+
+            elapsed = (time.perf_counter() - start) * 1000.0
+
+            if resp.status_code in (401, 403):
+                return GeoResult(
+                    provider=self.name,
+                    ip=ip,
+                    success=False,
+                    error_message="Invalid or expired MaxMind demo token",
+                    response_time_ms=elapsed,
+                )
+            if resp.status_code == 429:
+                return GeoResult(
+                    provider=self.name,
+                    ip=ip,
+                    success=False,
+                    error_message="Rate limit exceeded (429)",
+                    response_time_ms=elapsed,
+                )
+
+            resp.raise_for_status()
+            data = resp.json()
+
+            if "error" in data:
+                return GeoResult(
+                    provider=self.name,
+                    ip=ip,
+                    success=False,
+                    error_message=data.get("error", "Lookup failed"),
+                    response_time_ms=elapsed,
+                )
+
+            country_info = data.get("country") or data.get("registered_country") or {}
+            country_code = country_info.get("iso_code")
+            country_name = country_info.get("names", {}).get("en")
+            city = data.get("city", {}).get("names", {}).get("en")
+            subdivisions = data.get("subdivisions", [])
+            region = subdivisions[0].get("names", {}).get("en") if subdivisions else None
+            postal = data.get("postal", {}).get("code")
+            location = data.get("location", {})
+            lat = location.get("latitude")
+            lon = location.get("longitude")
+
+            traits = data.get("traits", {})
+            isp = traits.get("isp") or traits.get("organization")
+            org = traits.get("organization") or traits.get("isp")
+            asn_val = traits.get("autonomous_system_number")
+            asn_str = f"AS{asn_val}" if asn_val and not str(asn_val).startswith("AS") else (str(asn_val) if asn_val else None)
+            as_name = traits.get("autonomous_system_organization")
+
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                country_code=country_code,
+                country_name=country_name,
+                region=region,
+                city=city,
+                postal=postal,
+                latitude=lat,
+                longitude=lon,
+                isp=isp,
+                org=org,
+                as_number=asn_str,
+                as_name=as_name,
+                response_time_ms=elapsed,
+                success=True,
+            )
+        except Exception as e:
+            elapsed = (time.perf_counter() - start) * 1000.0
+            return GeoResult(
+                provider=self.name,
+                ip=ip,
+                success=False,
+                error_message=str(e),
+                response_time_ms=elapsed,
+            )
+
+
 DEFAULT_PROVIDERS: List[GeoIPProvider] = [
     IpWhoisProvider(),
     DbIpProvider(),
@@ -644,6 +806,7 @@ DEFAULT_PROVIDERS: List[GeoIPProvider] = [
     IpApiCoProvider(),
     CountryIsProvider(),
     IpDataProvider(),
+    MaxMindWebProvider(),
 ]
 
 

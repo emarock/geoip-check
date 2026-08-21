@@ -13,7 +13,7 @@ However, third-party geolocation databases and CDN feeds update at varying inter
 `geoip-check` allows network operators, engineers, and users to:
 1. Fetch authoritative RIPE registration details via RDAP and RIPE Stat APIs.
 2. Check for published **RFC 8805 Geofeeds** in RIPE remarks (used by Google, Cloudflare, Akamai, AWS).
-3. Query 10 independent public GeoIP providers in parallel.
+3. Query 11 independent public GeoIP providers in parallel (including live online **MaxMind GeoIP2 Precision demo** resolution).
 4. Support local **MaxMind GeoLite2/GeoIP2 (`.mmdb`)** databases.
 5. Diagnose active connections directly against **Cloudflare CDN Edge** (`/cdn-cgi/trace`) and **Netflix Open Connect** (`Fast.com`).
 6. Flag any provider reporting mismatched countries (e.g. `GB` vs `IT`).
@@ -100,6 +100,7 @@ python -m geoip_check check 178.99.0.1
 ┏━━━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┓
 ┃ Provider        ┃ Country ┃ Region   ┃ Org     ┃ ASN      ┃ Latency ┃ vs RIPE ┃
 ┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━┩
+│ maxmind-web     │ IT      │ Formia   │ Fiberc… │ AS213677 │   515ms │  MATCH  │
 │ ipwho.is        │ IT      │ Milan    │ ISP     │ AS213677 │   155ms │  MATCH  │
 │ db-ip.com       │ IT      │ Milan    │ -       │ -        │   116ms │  MATCH  │
 │ ip2location.io  │ IT      │ Marco    │ ISP     │ AS213677 │   213ms │  MATCH  │
@@ -175,10 +176,12 @@ geoip-check compare 178.99.0.1 178.99.50.1 178.99.120.1
 
 ---
 
-### 6. Local MaxMind GeoIP2 / GeoLite2 Database Support
+### 6. MaxMind Online Web Demo & Local MMDB Support
 
-If you have a local MaxMind `.mmdb` database file (e.g. `GeoLite2-City.mmdb` or `GeoIP2-City.mmdb`):
+`geoip-check` supports both online resolution via MaxMind's GeoIP2 Precision demo service and local `.mmdb` database files:
 
+- **Online resolution (`maxmind-web`)**: Enabled automatically by default! Auto-fetches session tokens, or you can supply a token via `--maxmind-token` or `MAXMIND_DEMO_TOKEN`.
+- **Local MMDB database (`maxmind-local`)**: Supply a local `GeoLite2-City.mmdb` or `GeoIP2-City.mmdb` file:
 ```bash
 geoip-check check 178.99.0.1 --mmdb /path/to/GeoLite2-City.mmdb
 ```
@@ -194,7 +197,8 @@ geoip-check check 178.99.0.1 --mmdb /path/to/GeoLite2-City.mmdb
 | `--sample-subnet`| `-s` | `24` | Subnet mask size to step through when sampling (e.g. `24` for `/24`s) |
 | `--concurrency` | `-c` | `3` | Maximum number of concurrent queries |
 | `--delay` | `-d` | `0.5` | Delay in seconds between provider batches to respect rate limits |
-| `--mmdb` | | `None` | Path to local MaxMind `.mmdb` database file |
+| `--maxmind-token`| | `None` | Optional demo/Bearer token for `maxmind-web` (or set `MAXMIND_DEMO_TOKEN` env var) |
+| `--mmdb` | | `None` | Path to local MaxMind `.mmdb` database file (`maxmind-local`) |
 | `--ipinfo-token` | | `None` | Optional API token for `ipinfo.io` (higher quota) |
 | `--ip2location-key` | | `None` | Optional API key for `ip2location.io` |
 | `--ipdata-key` | | `None` | Optional API key for `ipdata.co` (or set `IPDATA_API_KEY` env var) |

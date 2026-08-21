@@ -30,6 +30,7 @@ We selected public providers that meet three criteria:
 1. **Zero-friction access**: Usable without mandatory paid subscriptions or complex setup.
 2. **HTTPS transport**: Prevents corporate firewall / proxy interception (which commonly blocks or injects HTML into plaintext `http://` API calls).
 3. **Diversity of underlying data sources**:
+   - `maxmind-web`: Official MaxMind GeoIP2 Precision demo web service with automatic token acquisition.
    - `ipwho.is` / `ipwhois.io`: High-frequency updated commercial IP database.
    - `geoiplookup.io`: Good barometer for older/secondary GeoIP feeds (accurately captures the UK lag).
    - `freeipapi.com`: Fast public API based on open datasets (also reveals lag).
@@ -65,6 +66,7 @@ Live verification conducted using this tool yielded the following findings:
    - **RFC 9092 / RFC 8805 Geofeed**: `https://market.fibercop.com/wp-content/uploads/2026/08/geofeed.csv` (published by FiberCop S.p.A., maps subnet blocks such as `178.99.0.0/19` to Rome / Milan, IT)
 
 2. **GeoIP Provider Split**:
+   - **`maxmind-web`**: ✅ `IT` (Formia, Lazio, Fibercop S.p.A., AS213677)
    - **`ipwho.is`**: ✅ `IT` (Milan, Lombardy)
    - **`ipinfo.io`**: ✅ `IT` (Milan, Lombardy)
    - **`ipapi.co`**: ✅ `IT` (Marco / Trentino-Alto Adige)
@@ -76,7 +78,7 @@ Live verification conducted using this tool yielded the following findings:
    - **`freeipapi.com`**: ❌ `GB` (Hatfield, England)
    - **`ipdata.co`**: ❌ `GB` (EE Limited)
 
-**Conclusion**: The official RIPE registration, RFC 9092 geofeed publication, and Tier-1 GeoIP providers (`ipinfo.io`, `ipwho.is`, `ip2location.io`, `db-ip.com`) have updated to Italy. However, downstream scrapers and legacy secondary datasets (`geoiplookup.io`, `freeipapi.com`, `ipdata.co`) still retain stale UK allocation data.
+**Conclusion**: The official RIPE registration, RFC 9092 geofeed publication, and Tier-1 GeoIP providers (`maxmind-web`, `ipinfo.io`, `ipwho.is`, `ip2location.io`, `db-ip.com`) have updated to Italy. However, downstream scrapers and legacy secondary datasets (`geoiplookup.io`, `freeipapi.com`, `ipdata.co`) still retain stale UK allocation data.
 
 ---
 
